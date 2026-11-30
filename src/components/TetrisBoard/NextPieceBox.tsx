@@ -45,8 +45,8 @@ export const NextPieceBox: React.FC<NextPieceBoxProps> = ({ nextProject }) => {
       <div
         className="next-matrix-grid"
         style={{
-          gridTemplateColumns: `repeat(${cols}, 20px)`,
-          gridTemplateRows: `repeat(${rows}, 20px)`
+          gridTemplateColumns: `repeat(${cols}, 14px)`,
+          gridTemplateRows: `repeat(${rows}, 14px)`
         }}
       >
         {Array.from({ length: rows }).map((_, r) =>
@@ -58,7 +58,7 @@ export const NextPieceBox: React.FC<NextPieceBoxProps> = ({ nextProject }) => {
             return (
               <div key={`${r}-${c}`} className="next-cell-slot">
                 {isFilled ? (
-                  <TetrisBlock color={nextProject.color} size={20} />
+                  <TetrisBlock color={nextProject.color} size={14} />
                 ) : (
                   <div className="next-empty-dot" />
                 )}

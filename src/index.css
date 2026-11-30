@@ -510,14 +510,62 @@ body {
   }
 }
 
-/* Left Column: Tetris Board & Next Piece (SCROLL ZONE 1) */
+/* Left Column: Controls, Next Piece & Tetris Board */
 .arcade-board-column {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   border: 2px solid rgba(0, 240, 240, 0.3);
   padding: 10px;
   background: rgba(0, 0, 0, 0.3);
+}
+
+.board-controls-toolbar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.board-controls-toolbar .retro-btn {
+  width: 100%;
+  padding: 7px 4px;
+  font-size: 7px;
+}
+
+.board-info-callout {
+  background: var(--bg-surface);
+  border: 2px solid var(--border-arcade);
+  padding: 10px 12px;
+  font-size: 8px;
+  line-height: 1.6;
+  color: var(--text-main);
+}
+
+.board-info-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px dashed var(--border-arcade);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  font-weight: bold;
+  color: var(--text-bright);
+}
+
+.board-info-close {
+  font-family: var(--pixel-font);
+  font-size: 8px;
+  background: transparent;
+  border: none;
+  color: var(--text-bright);
+  cursor: pointer;
+}
+
+.board-info-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .tetris-board-frame {
@@ -625,21 +673,22 @@ body {
   margin-top: 10px;
 }
 
-/* Next Piece Preview Box */
+/* Next Piece Preview Box (Compact Horizontal Layout Above Board) */
 .next-piece-box {
   background: #000;
-  border: 3px solid var(--border-arcade);
-  padding: 10px 14px;
+  border: 2px solid var(--border-arcade);
+  padding: 8px 12px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 10px;
   align-items: center;
 }
 
 .next-header {
   display: flex;
-  justify-content: space-between;
-  width: 100%;
+  flex-direction: column;
+  gap: 4px;
   font-size: 8px;
 }
 
@@ -653,15 +702,15 @@ body {
 
 .next-matrix-grid {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   background: #080911;
-  padding: 6px;
+  padding: 4px;
   border: 1px solid var(--border-arcade);
 }
 
 .next-cell-slot {
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   aspect-ratio: 1 / 1;
   display: flex;
   align-items: center;
@@ -669,14 +718,17 @@ body {
 }
 
 .next-empty-dot {
-  width: 3px;
-  height: 3px;
+  width: 2px;
+  height: 2px;
   background: rgba(255, 255, 255, 0.08);
 }
 
 .next-project-label {
-  font-size: 8px;
+  font-size: 7px;
   font-weight: bold;
+  text-align: right;
+  max-width: 110px;
+  line-height: 1.4;
 }
 
 .next-matrix-empty {

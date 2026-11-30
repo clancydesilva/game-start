@@ -159,6 +159,19 @@ body {
   border: 2px solid var(--gb-darkest);
 }
 
+.board-info-callout {
+  background: var(--gb-lightest);
+  border: 2px solid var(--gb-darkest);
+  color: var(--gb-darkest);
+  box-shadow: 3px 3px 0px var(--gb-darkest);
+}
+
+.board-info-header,
+.board-info-close {
+  color: var(--gb-darkest);
+  border-bottom-color: var(--gb-darkest);
+}
+
 .scroll-zone-badge.game-zone,
 .scroll-zone-badge.projects-zone {
   background: var(--gb-lightest);

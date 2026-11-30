@@ -6,14 +6,12 @@ import { Navbar } from './components/Navbar';
 import { TetrisSection } from './components/TetrisBoard/TetrisSection';
 import { IdeaLabSection } from './components/IdeaLab/IdeaLabSection';
 import { DocsLaunchSection } from './components/DocsLaunch/DocsLaunchSection';
-import { GameOverScreen } from './components/GameOver/GameOverScreen';
 import { PacmanTransition } from './components/PacmanTransition/PacmanTransition';
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageView>('projects');
   const [pendingPage, setPendingPage] = useState<PageView | null>(null);
   const [isPacmanActive, setIsPacmanActive] = useState<boolean>(false);
-  const [score, setScore] = useState<number>(12800);
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(true);
   const [crtEnabled, setCrtEnabled] = useState<boolean>(true);
 
@@ -53,7 +51,6 @@ export default function App() {
       <Navbar
         currentPage={currentPage}
         onNavigate={handleNavigate}
-        score={score}
         sfxEnabled={sfxEnabled}
         onToggleSfx={handleToggleSfx}
         crtEnabled={crtEnabled}
@@ -63,7 +60,7 @@ export default function App() {
       {/* Main Arcade Cabinet Screen */}
       <main className="arcade-cabinet-viewport">
         {currentPage === 'projects' && (
-          <TetrisSection onScoreChange={(newScore) => setScore((prev) => Math.max(prev, newScore))} />
+          <TetrisSection />
         )}
 
         {currentPage === 'idealab' && (
@@ -72,14 +69,6 @@ export default function App() {
 
         {currentPage === 'docs' && (
           <DocsLaunchSection />
-        )}
-
-        {currentPage === 'gameover' && (
-          <GameOverScreen
-            score={score}
-            onContinue={() => handleNavigate('projects')}
-            onViewLeaderboard={() => handleNavigate('projects')}
-          />
         )}
       </main>
 

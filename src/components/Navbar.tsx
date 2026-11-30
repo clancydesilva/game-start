@@ -5,7 +5,6 @@ import { sfx } from '../utils/sfx';
 interface NavbarProps {
   currentPage: PageView;
   onNavigate: (page: PageView) => void;
-  score: number;
   sfxEnabled: boolean;
   onToggleSfx: () => void;
   crtEnabled: boolean;
@@ -15,7 +14,6 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   currentPage,
   onNavigate,
-  score,
   sfxEnabled,
   onToggleSfx,
   crtEnabled,
@@ -24,20 +22,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems: { id: PageView; label: string; icon: string }[] = [
     { id: 'projects', label: 'TETRIS PROJECTS', icon: '[#]' },
     { id: 'idealab', label: 'IDEA LAB', icon: '[*]' },
-    { id: 'docs', label: 'NPM & DOCS', icon: '[>]' },
-    { id: 'gameover', label: 'GAME OVER', icon: '[X]' }
+    { id: 'docs', label: 'NPM & DOCS', icon: '[>]' }
   ];
 
   return (
     <header className="arcade-navbar" role="banner">
       {/* Top Centerpiece: Large Centered Name */}
       <div className="navbar-hero-centerpiece">
-        <div className="navbar-top-controls left">
-          <div className="arcade-credit-chip">
-            <span className="blink-beacon">●</span>
-            <span>INSERT COIN</span>
-          </div>
-        </div>
+        <div className="navbar-top-controls left" />
 
         <div className="navbar-name-group">
           <h1 className="arcade-large-name">CLANCY DESILVA</h1>
@@ -47,11 +39,6 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         <div className="navbar-top-controls right">
-          <div className="navbar-score-box">
-            <span className="hud-title">SCORE</span>
-            <span className="hud-number">{score.toString().padStart(6, '0')}</span>
-          </div>
-
           <div className="navbar-toggles">
             <button
               type="button"

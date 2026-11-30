@@ -6,10 +6,6 @@ import { NextPieceBox } from './NextPieceBox';
 import { ProjectModal } from './ProjectModal';
 import { sfx } from '../../utils/sfx';
 
-interface TetrisSectionProps {
-  onScoreChange?: (score: number) => void;
-}
-
 interface LandedPiece {
   project: ProjectItem;
   cells: GridCell[];
@@ -19,9 +15,10 @@ interface LandedPiece {
 interface DropMove {
   type: TetrominoType;
   targetX: number;
+  rotations?: number;
 }
 
-// Preset tetromino shapes (relative coordinates)
+// Base tetromino shapes (relative coordinates)
 const PIECE_SHAPES: Record<string, GridCell[]> = {
   // T-Piece (width 3, height 2)
   T: [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }],
@@ -39,56 +36,52 @@ const PIECE_SHAPES: Record<string, GridCell[]> = {
   J: [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 2 }, { x: 1, y: 2 }]
 };
 
-// 4 curated, perfectly-fitting 7-piece sequences using I, O, T, L, J
-// Every sequence guarantees full 6-column row clears across all 7 projects!
+// 4 curated, perfectly-fitting 7-piece sequences with plenty of T, L, J, I, and O blocks
 const FITTING_PATTERNS: DropMove[][] = [
-  // Pattern 1: O + I clears row 1; T + O clears row 2; I + L clears row 3
+  // Pattern 1: T + L + O + I + J + T + I
   [
-    { type: 'O', targetX: 0 },
-    { type: 'I', targetX: 2 },
-    { type: 'T', targetX: 1 },
-    { type: 'O', targetX: 4 },
-    { type: 'I', targetX: 0 },
-    { type: 'L', targetX: 4 },
-    { type: 'J', targetX: 2 }
+    { type: 'T', targetX: 1, rotations: 0 },
+    { type: 'L', targetX: 4, rotations: 0 },
+    { type: 'J', targetX: 0, rotations: 0 },
+    { type: 'I', targetX: 1, rotations: 0 },
+    { type: 'T', targetX: 3, rotations: 2 },
+    { type: 'L', targetX: 0, rotations: 3 },
+    { type: 'O', targetX: 4, rotations: 0 }
   ],
-  // Pattern 2: I + O clears row 1; L + T clears row 2; O + I clears row 3
+  // Pattern 2: L + T + J + I + T + L + O
   [
-    { type: 'I', targetX: 0 },
-    { type: 'O', targetX: 4 },
-    { type: 'L', targetX: 0 },
-    { type: 'T', targetX: 2 },
-    { type: 'O', targetX: 4 },
-    { type: 'I', targetX: 0 },
-    { type: 'T', targetX: 3 }
+    { type: 'L', targetX: 0, rotations: 0 },
+    { type: 'T', targetX: 1, rotations: 0 },
+    { type: 'J', targetX: 4, rotations: 0 },
+    { type: 'T', targetX: 1, rotations: 2 },
+    { type: 'I', targetX: 0, rotations: 0 },
+    { type: 'L', targetX: 3, rotations: 1 },
+    { type: 'O', targetX: 4, rotations: 0 }
   ],
-  // Pattern 3: T + L clears base; O + I clears mid; J + I clears top
+  // Pattern 3: T + J + L + T + I + L + J
   [
-    { type: 'T', targetX: 0 },
-    { type: 'O', targetX: 3 },
-    { type: 'L', targetX: 4 },
-    { type: 'I', targetX: 0 },
-    { type: 'O', targetX: 4 },
-    { type: 'I', targetX: 0 },
-    { type: 'J', targetX: 2 }
+    { type: 'T', targetX: 0, rotations: 0 },
+    { type: 'L', targetX: 3, rotations: 1 },
+    { type: 'J', targetX: 3, rotations: 3 },
+    { type: 'T', targetX: 0, rotations: 2 },
+    { type: 'I', targetX: 2, rotations: 0 },
+    { type: 'L', targetX: 0, rotations: 0 },
+    { type: 'O', targetX: 4, rotations: 0 }
   ],
-  // Pattern 4: Triple O-base clear + I/O combo + T/J finish
+  // Pattern 4: J + T + L + O + T + I + L
   [
-    { type: 'O', targetX: 0 },
-    { type: 'O', targetX: 2 },
-    { type: 'O', targetX: 4 },
-    { type: 'I', targetX: 0 },
-    { type: 'L', targetX: 4 },
-    { type: 'T', targetX: 0 },
-    { type: 'J', targetX: 3 }
+    { type: 'J', targetX: 4, rotations: 0 },
+    { type: 'T', targetX: 1, rotations: 0 },
+    { type: 'L', targetX: 0, rotations: 0 },
+    { type: 'I', targetX: 2, rotations: 0 },
+    { type: 'T', targetX: 0, rotations: 2 },
+    { type: 'O', targetX: 4, rotations: 0 },
+    { type: 'L', targetX: 1, rotations: 1 }
   ]
 ];
 
 function generateRandomizedGame(): { projects: ProjectItem[]; targetColumns: number[] } {
-  // Pick one of the 4 fitting patterns at random
   const pattern = FITTING_PATTERNS[Math.floor(Math.random() * FITTING_PATTERNS.length)];
-
-  // Shuffle project order so each refresh maps different projects to different fitting blocks
   const shuffledProjects = [...PROJECTS].sort(() => Math.random() - 0.5);
 
   const projects = shuffledProjects.map((proj, idx) => {
@@ -104,35 +97,59 @@ function generateRandomizedGame(): { projects: ProjectItem[]; targetColumns: num
 }
 
 /**
+ * Rotate a relative GridCell[] shape 90 degrees clockwise and normalize to (0,0) top-left
+ */
+function rotateShapeCW(shape: GridCell[]): GridCell[] {
+  const maxY = Math.max(...shape.map((c) => c.y));
+  const rotated = shape.map((c) => ({
+    x: maxY - c.y,
+    y: c.x
+  }));
+  const minX = Math.min(...rotated.map((c) => c.x));
+  const minY = Math.min(...rotated.map((c) => c.y));
+  return rotated.map((c) => ({
+    x: c.x - minX,
+    y: c.y - minY
+  }));
+}
+
+/**
+ * Check if a shape placed at (anchorX, anchorY) is valid inside the 6x8 matrix
+ * and does not overlap any existing landed blocks.
+ */
+function isValidPosition(
+  landed: LandedPiece[],
+  shape: GridCell[],
+  anchorX: number,
+  anchorY: number
+): boolean {
+  for (const c of shape) {
+    const cx = anchorX + c.x;
+    const cy = anchorY + c.y;
+    if (cx < 0 || cx >= TETRIS_COLS || cy < 0 || cy >= TETRIS_ROWS) {
+      return false;
+    }
+    for (const p of landed) {
+      if (!p.isDestroyed && p.cells.some((lc) => lc.x === cx && lc.y === cy)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
  * Calculates the lowest valid landing row (landingY) for a piece
- * so that it lands directly on top of the floor or existing landed blocks (real Tetris gravity)
  */
 function findLandingY(
   landed: LandedPiece[],
   pieceCells: GridCell[],
-  anchorX: number
+  anchorX: number,
+  startY = 0
 ): number {
-  let bestY = 0;
-  for (let testY = 0; testY < TETRIS_ROWS; testY++) {
-    let valid = true;
-    for (const c of pieceCells) {
-      const cellX = anchorX + c.x;
-      const cellY = testY + c.y;
-
-      if (cellY >= TETRIS_ROWS || cellX < 0 || cellX >= TETRIS_COLS) {
-        valid = false;
-        break;
-      }
-
-      for (const p of landed) {
-        if (!p.isDestroyed && p.cells.some((lc) => lc.x === cellX && lc.y === cellY)) {
-          valid = false;
-          break;
-        }
-      }
-    }
-
-    if (valid) {
+  let bestY = startY;
+  for (let testY = startY; testY < TETRIS_ROWS; testY++) {
+    if (isValidPosition(landed, pieceCells, anchorX, testY)) {
       bestY = testY;
     } else {
       break;
@@ -141,7 +158,14 @@ function findLandingY(
   return bestY;
 }
 
-export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) => {
+function getDefaultSpawnX(shape: GridCell[]): number {
+  const maxX = Math.max(...shape.map((c) => c.x), 0);
+  const pieceWidth = maxX + 1;
+  return Math.max(0, Math.floor((TETRIS_COLS - pieceWidth) / 2));
+}
+
+export const TetrisSection: React.FC = () => {
+  const arenaGridRef = useRef<HTMLDivElement>(null);
   const gameViewRef = useRef<HTMLDivElement>(null);
 
   // Randomized fitting sequence generated on initial load or reset
@@ -150,90 +174,80 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
     targetColumns: number[];
   }>(() => generateRandomizedGame());
 
-  // Active game state
+  // Active playable Tetris state
   const [currentProjectIndex, setCurrentProjectIndex] = useState<number>(0);
-  const [motionStep, setMotionStep] = useState<number>(0); // 0 to 4
+  const [pieceX, setPieceX] = useState<number>(() => {
+    const firstType = gameSetup.projects[0]?.type || 'O';
+    return getDefaultSpawnX(PIECE_SHAPES[firstType] || PIECE_SHAPES.O);
+  });
+  const [pieceY, setPieceY] = useState<number>(0);
+  const [pieceShape, setPieceShape] = useState<GridCell[]>(() => {
+    const firstType = gameSetup.projects[0]?.type || 'O';
+    return PIECE_SHAPES[firstType] || PIECE_SHAPES.O;
+  });
+
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isAutoCompleting, setIsAutoCompleting] = useState<boolean>(false);
+  const [showInfo, setShowInfo] = useState<boolean>(false);
+
   const [landedPieces, setLandedPieces] = useState<LandedPiece[]>([]);
   const [clearedProjectIds, setClearedProjectIds] = useState<string[]>([]);
   const [clearingRowIndices, setClearingRowIndices] = useState<number[]>([]);
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
-  const [score, setScore] = useState<number>(0);
-  const [lines, setLines] = useState<number>(0);
   const [isGameOver, setIsGameOver] = useState<boolean>(false);
-  const [autoPlay, setAutoPlay] = useState<boolean>(false);
   const [simultaneousUnlockBanner, setSimultaneousUnlockBanner] = useState<string | null>(null);
+
+  const autoCompleteTimersRef = useRef<number[]>([]);
 
   const sessionProjects = gameSetup.projects;
   const totalProjects = sessionProjects.length;
   const currentProject: ProjectItem | null =
-    currentProjectIndex < totalProjects ? sessionProjects[currentProjectIndex] : null;
+    !isGameOver && currentProjectIndex < totalProjects
+      ? sessionProjects[currentProjectIndex]
+      : null;
   const nextProject: ProjectItem | null =
-    currentProjectIndex + 1 < totalProjects ? sessionProjects[currentProjectIndex + 1] : null;
+    !isGameOver && currentProjectIndex + 1 < totalProjects
+      ? sessionProjects[currentProjectIndex + 1]
+      : null;
 
-  // Get raw piece shape cells for active project
-  const getPieceShape = useCallback((): GridCell[] => {
-    if (!currentProject) return [];
-    return PIECE_SHAPES[currentProject.type] || PIECE_SHAPES.O;
-  }, [currentProject]);
+  const clearAutoTimers = useCallback(() => {
+    autoCompleteTimersRef.current.forEach((id) => window.clearTimeout(id));
+    autoCompleteTimersRef.current = [];
+  }, []);
 
-  // Target X column for active project
-  const targetX = gameSetup.targetColumns[currentProjectIndex % gameSetup.targetColumns.length];
+  useEffect(() => {
+    return () => clearAutoTimers();
+  }, [clearAutoTimers]);
 
-  // Calculate coordinates of the currently active falling piece based on motionStep
-  const getActivePieceCells = useCallback((): GridCell[] => {
-    if (!currentProject) return [];
-    const shape = getPieceShape();
-
-    if (motionStep === 0) {
-      // Step 0: Spawn at top center
-      const spawnX = Math.max(0, Math.floor((TETRIS_COLS - 3) / 2));
-      return shape.map((c) => ({ x: spawnX + c.x, y: c.y }));
-    } else if (motionStep === 1) {
-      // Step 1: Moves down
-      const spawnX = Math.max(0, Math.floor((TETRIS_COLS - 3) / 2));
-      return shape.map((c) => ({ x: spawnX + c.x, y: c.y + 1 }));
-    } else if (motionStep === 2) {
-      // Step 2: Turns / Rotates (swaps relative offsets)
-      return shape.map((c) => ({
-        x: Math.min(TETRIS_COLS - 1, Math.max(0, targetX + c.y)),
-        y: c.x + 2
-      }));
-    } else if (motionStep === 3) {
-      // Step 3: Shifts horizontally toward targetX
-      return shape.map((c) => ({
-        x: targetX + c.x,
-        y: c.y + 3
-      }));
-    } else {
-      // Step 4: Drops and lands directly on floor or existing landed blocks
-      const landingY = findLandingY(landedPieces, shape, targetX);
-      return shape.map((c) => ({
-        x: targetX + c.x,
-        y: landingY + c.y
-      }));
-    }
-  }, [currentProject, motionStep, targetX, landedPieces, getPieceShape]);
-
-  // Advance game by 1 step
-  const advanceStep = useCallback(() => {
-    if (isGameOver || !currentProject) return;
-
-    if (motionStep < 3) {
-      const nextStep = motionStep + 1;
-      setMotionStep(nextStep);
-      if (nextStep === 2 || nextStep === 3) {
-        sfx.playRotate();
+  // Spawn helper for index
+  const spawnPieceForIndex = useCallback(
+    (nextIdx: number, projectsList: ProjectItem[]) => {
+      if (nextIdx >= projectsList.length) {
+        setIsGameOver(true);
+        setIsPlaying(false);
+        sfx.playLineClear();
+        return;
       }
-    } else if (motionStep === 3) {
-      // Step 4: Drop and land onto the stack
-      sfx.playDrop();
-      setMotionStep(4);
+      const nextProj = projectsList[nextIdx];
+      const nextBaseShape = PIECE_SHAPES[nextProj.type] || PIECE_SHAPES.O;
+      const sx = getDefaultSpawnX(nextBaseShape);
+      setCurrentProjectIndex(nextIdx);
+      setPieceShape(nextBaseShape);
+      setPieceX(sx);
+      setPieceY(0);
+    },
+    []
+  );
 
-      const shape = getPieceShape();
-      const landingY = findLandingY(landedPieces, shape, targetX);
-      const landedCells = shape.map((c) => ({
-        x: targetX + c.x,
-        y: landingY + c.y
+  // Lock the active piece at (lockX, lockY) with lockShape, check line clears & gravity
+  const lockPieceAt = useCallback(
+    (lockX: number, lockY: number, lockShape: GridCell[]) => {
+      if (!currentProject || clearingRowIndices.length > 0) return;
+
+      sfx.playDrop();
+      const landedCells = lockShape.map((c) => ({
+        x: lockX + c.x,
+        y: lockY + c.y
       }));
 
       const newLandedPiece: LandedPiece = {
@@ -244,13 +258,6 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
 
       const updatedLanded = [...landedPieces, newLandedPiece];
       setLandedPieces(updatedLanded);
-
-      const piecePoints = currentProject.points || 1500;
-      setScore((prev) => {
-        const nextScore = prev + piecePoints;
-        onScoreChange?.(nextScore);
-        return nextScore;
-      });
 
       // Check for filled rows across all 6 columns
       const filledRowIndices: number[] = [];
@@ -264,19 +271,12 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
         }
       }
 
+      const nextIndex = currentProjectIndex + 1;
+
       if (filledRowIndices.length > 0) {
-        // Line clear flash!
         setClearingRowIndices(filledRowIndices);
         sfx.playLineClear();
 
-        setLines((prev) => prev + filledRowIndices.length);
-        setScore((prev) => {
-          const bonus = prev + filledRowIndices.length * 3000;
-          onScoreChange?.(bonus);
-          return bonus;
-        });
-
-        // Find all projects that had blocks in the cleared row(s)
         const newlyUnlockedProjects = updatedLanded
           .filter((p) => p.cells.some((c) => filledRowIndices.includes(c.y)))
           .map((p) => p.project.id);
@@ -289,20 +289,16 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
           setSimultaneousUnlockBanner(
             `★ MULTI-UNLOCK! ${uniqueNewlyUnlocked.length} PROJECTS UNLOCKED AT ONCE! ★`
           );
-          setTimeout(() => setSimultaneousUnlockBanner(null), 3000);
+          window.setTimeout(() => setSimultaneousUnlockBanner(null), 3000);
         }
 
-        setTimeout(() => {
-          // REAL TETRIS GRAVITY COLLAPSE:
-          // 1. Destroy cells in filled rows
-          // 2. Any surviving floating cells fall downward by the number of cleared rows below them
-          setLandedPieces((prev) => {
-            return prev
+        window.setTimeout(() => {
+          setLandedPieces((prev) =>
+            prev
               .map((piece) => {
                 const survivingCells = piece.cells.filter(
                   (c) => !filledRowIndices.includes(c.y)
                 );
-
                 const droppedCells = survivingCells.map((c) => {
                   const dropAmount = filledRowIndices.filter((ry) => ry > c.y).length;
                   return {
@@ -310,127 +306,310 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
                     y: c.y + dropAmount
                   };
                 });
-
                 return {
                   ...piece,
                   cells: droppedCells,
                   isDestroyed: droppedCells.length === 0
                 };
               })
-              .filter((p) => p.cells.length > 0);
-          });
+              .filter((p) => p.cells.length > 0)
+          );
 
-          // Soft thud for blocks settling at the bottom
           sfx.playDrop();
-
           setClearedProjectIds((prev) => [
             ...new Set([...prev, ...newlyUnlockedProjects])
           ]);
           setClearingRowIndices([]);
-        }, 550);
+          spawnPieceForIndex(nextIndex, sessionProjects);
+        }, 450);
+      } else {
+        spawnPieceForIndex(nextIndex, sessionProjects);
       }
+    },
+    [
+      currentProject,
+      clearingRowIndices.length,
+      landedPieces,
+      currentProjectIndex,
+      clearedProjectIds,
+      spawnPieceForIndex,
+      sessionProjects
+    ]
+  );
 
-      // Prepare next project
-      setTimeout(() => {
-        if (currentProjectIndex + 1 < totalProjects) {
-          setCurrentProjectIndex((prev) => prev + 1);
-          setMotionStep(0);
-        } else {
-          setIsGameOver(true);
-          sfx.playLineClear();
-        }
-      }, 500);
+  // Move piece down 1 cell (or lock if it hits floor/stack)
+  const stepDown = useCallback(() => {
+    if (!currentProject || isGameOver || clearingRowIndices.length > 0) return;
+
+    if (isValidPosition(landedPieces, pieceShape, pieceX, pieceY + 1)) {
+      setPieceY((prev) => prev + 1);
+    } else {
+      lockPieceAt(pieceX, pieceY, pieceShape);
     }
   }, [
-    isGameOver,
     currentProject,
-    motionStep,
+    isGameOver,
+    clearingRowIndices.length,
     landedPieces,
-    targetX,
-    getPieceShape,
-    currentProjectIndex,
-    totalProjects,
-    clearedProjectIds,
-    onScoreChange
+    pieceShape,
+    pieceX,
+    pieceY,
+    lockPieceAt
   ]);
 
-  // Step backwards
-  const stepBack = useCallback(() => {
-    if (motionStep > 0) {
-      sfx.playRotate();
-      setMotionStep((prev) => prev - 1);
+  // Move piece left or right
+  const moveHorizontal = useCallback(
+    (deltaX: number) => {
+      if (!currentProject || isGameOver || clearingRowIndices.length > 0) return;
+      const nextX = pieceX + deltaX;
+      if (isValidPosition(landedPieces, pieceShape, nextX, pieceY)) {
+        sfx.playBeep();
+        setPieceX(nextX);
+      }
+    },
+    [currentProject, isGameOver, clearingRowIndices.length, pieceX, pieceY, landedPieces, pieceShape]
+  );
+
+  // Rotate piece 90 degrees clockwise (Spacebar or ArrowUp) with wall-kick fallback
+  const rotateClockwise = useCallback(() => {
+    if (!currentProject || isGameOver || clearingRowIndices.length > 0) return;
+    const rotated = rotateShapeCW(pieceShape);
+
+    // Try current X, then wall-kick offsets (-1, +1, -2, +2)
+    const kicks = [0, -1, 1, -2, 2];
+    for (const kickX of kicks) {
+      if (isValidPosition(landedPieces, rotated, pieceX + kickX, pieceY)) {
+        sfx.playRotate();
+        setPieceShape(rotated);
+        setPieceX(pieceX + kickX);
+        return;
+      }
     }
-  }, [motionStep]);
+  }, [currentProject, isGameOver, clearingRowIndices.length, pieceShape, landedPieces, pieceX, pieceY]);
 
-  // Auto-play interval
+  // Gravity interval when PLAY is active
   useEffect(() => {
-    if (!autoPlay || isGameOver) return;
-    const interval = window.setInterval(() => {
-      advanceStep();
-    }, 450);
-    return () => clearInterval(interval);
-  }, [autoPlay, isGameOver, advanceStep]);
+    if (!isPlaying || isGameOver || isAutoCompleting || clearingRowIndices.length > 0) return;
+    const timer = window.setInterval(() => {
+      stepDown();
+    }, 550);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, isGameOver, isAutoCompleting, clearingRowIndices.length, stepDown]);
 
-  // SCROLL ZONE 1: Game View Scroll Zone
-  // The wheel listener is scoped ONLY to gameViewRef.
-  // Scrolling here advances the block and prevents normal page scroll.
+  // Keyboard listener when PLAY is active:
+  // ArrowLeft / ArrowRight / ArrowDown to move block, Space (and ArrowUp) to rotate 90° CW
+  // Prevents page scrolling!
   useEffect(() => {
-    const gameElem = gameViewRef.current;
-    if (!gameElem) return;
+    if (!isPlaying || isGameOver || isAutoCompleting) return;
 
-    let wheelAccum = 0;
-    const handleWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      wheelAccum += e.deltaY;
-
-      if (wheelAccum > 24) {
-        advanceStep();
-        wheelAccum = 0;
-      } else if (wheelAccum < -24) {
-        stepBack();
-        wheelAccum = 0;
-      }
-    };
-
-    gameElem.addEventListener('wheel', handleWheel, { passive: false });
-    return () => gameElem.removeEventListener('wheel', handleWheel);
-  }, [advanceStep, stepBack]);
-
-  // Keyboard navigation
-  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowDown' || e.key === ' ') {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        advanceStep();
-      } else if (e.key === 'ArrowUp') {
+        moveHorizontal(-1);
+      } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        stepBack();
+        moveHorizontal(1);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        stepDown();
+      } else if (e.key === ' ' || e.code === 'Space' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        rotateClockwise();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [advanceStep, stepBack]);
 
-  const handleResetGame = () => {
+    window.addEventListener('keydown', handleKeyDown, { passive: false });
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPlaying, isGameOver, isAutoCompleting, moveHorizontal, stepDown, rotateClockwise]);
+
+  // Lock the viewport to the 2-column game arena while actively playing or auto-completing
+  const isScreenLocked = (isPlaying || isAutoCompleting) && !isGameOver;
+  useEffect(() => {
+    if (!isScreenLocked) {
+      document.body.style.overflow = '';
+      return;
+    }
+
+    const arenaEl = arenaGridRef.current;
+    if (arenaEl) {
+      const rect = arenaEl.getBoundingClientRect();
+      const targetTop = Math.max(0, window.scrollY + rect.top - 16);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }
+
+    const lockTimer = window.setTimeout(() => {
+      document.body.style.overflow = 'hidden';
+    }, 280);
+
+    return () => {
+      window.clearTimeout(lockTimer);
+      document.body.style.overflow = '';
+    };
+  }, [isScreenLocked]);
+
+  // Reset game with a fresh randomized fitting pattern
+  const handleResetGame = useCallback(() => {
+    clearAutoTimers();
     sfx.playBeep();
-    setGameSetup(generateRandomizedGame());
+    const fresh = generateRandomizedGame();
+    const firstType = fresh.projects[0]?.type || 'O';
+    const firstShape = PIECE_SHAPES[firstType] || PIECE_SHAPES.O;
+
+    setGameSetup(fresh);
     setCurrentProjectIndex(0);
-    setMotionStep(0);
+    setPieceShape(firstShape);
+    setPieceX(getDefaultSpawnX(firstShape));
+    setPieceY(0);
     setLandedPieces([]);
     setClearedProjectIds([]);
     setClearingRowIndices([]);
-    setScore(0);
-    setLines(0);
     setIsGameOver(false);
-    setAutoPlay(false);
+    setIsPlaying(false);
+    setIsAutoCompleting(false);
     setSimultaneousUnlockBanner(null);
-    onScoreChange?.(0);
+  }, [clearAutoTimers]);
+
+  // Toggle Play / Pause
+  const handleTogglePlay = () => {
+    if (isAutoCompleting) return;
+    sfx.playBeep();
+    if (isGameOver) {
+      handleResetGame();
+      setIsPlaying(true);
+    } else {
+      setIsPlaying((prev) => !prev);
+    }
   };
 
-  // Build grid map for the 6x8 board
-  const activeCells = motionStep < 4 ? getActivePieceCells() : [];
+  // Auto-Complete: places all blocks in the most optimal way to unlock projects
+  const handleAutoComplete = () => {
+    clearAutoTimers();
+    sfx.playCoin();
+    setIsPlaying(false);
+    setIsAutoCompleting(true);
 
+    // Optimal fitting sequence using T, L, J, I, O with rotations
+    const optimalMoves: DropMove[] = [
+      { type: 'T', targetX: 0, rotations: 0 },
+      { type: 'L', targetX: 3, rotations: 1 },
+      { type: 'J', targetX: 3, rotations: 3 },
+      { type: 'T', targetX: 0, rotations: 2 },
+      { type: 'I', targetX: 0, rotations: 0 },
+      { type: 'O', targetX: 4, rotations: 0 },
+      { type: 'L', targetX: 2, rotations: 1 }
+    ];
+
+    const projectsList = gameSetup.projects.map((p, idx) => ({
+      ...p,
+      type: optimalMoves[idx % optimalMoves.length].type
+    }));
+    const targetCols = projectsList.map(
+      (_, idx) => optimalMoves[idx % optimalMoves.length].targetX
+    );
+
+    setGameSetup({ projects: projectsList, targetColumns: targetCols });
+    setLandedPieces([]);
+    setClearedProjectIds([]);
+    setClearingRowIndices([]);
+    setIsGameOver(false);
+
+    let simLanded: LandedPiece[] = [];
+    let simUnlocked: string[] = [];
+
+    projectsList.forEach((proj, idx) => {
+      const move = optimalMoves[idx % optimalMoves.length];
+      let shape = PIECE_SHAPES[proj.type] || PIECE_SHAPES.O;
+      const rotCount = move.rotations || 0;
+      for (let r = 0; r < rotCount; r++) {
+        shape = rotateShapeCW(shape);
+      }
+      const tx = move.targetX;
+
+      // Step A: Show piece positioned at top of target column
+      const t1 = window.setTimeout(() => {
+        setCurrentProjectIndex(idx);
+        setPieceShape(shape);
+        setPieceX(tx);
+        setPieceY(0);
+        sfx.playRotate();
+      }, idx * 420);
+      autoCompleteTimersRef.current.push(t1);
+
+      // Step B: Drop piece to optimal landing row and clear any full rows
+      const t2 = window.setTimeout(() => {
+        const ly = findLandingY(simLanded, shape, tx, 0);
+        const landedCells = shape.map((c) => ({ x: tx + c.x, y: ly + c.y }));
+
+        simLanded = [
+          ...simLanded,
+          { project: proj, cells: landedCells, isDestroyed: false }
+        ];
+
+        // Check filled rows
+        const filledRows: number[] = [];
+        for (let r = 0; r < TETRIS_ROWS; r++) {
+          const cellsInRow = simLanded.flatMap((p) =>
+            p.isDestroyed ? [] : p.cells.filter((c) => c.y === r)
+          );
+          const uniqueCols = new Set(cellsInRow.map((c) => c.x));
+          if (uniqueCols.size >= TETRIS_COLS) {
+            filledRows.push(r);
+          }
+        }
+
+        if (filledRows.length > 0) {
+          sfx.playLineClear();
+          const newlyUnlocked = simLanded
+            .filter((p) => p.cells.some((c) => filledRows.includes(c.y)))
+            .map((p) => p.project.id);
+
+          simUnlocked = [...new Set([...simUnlocked, ...newlyUnlocked])];
+
+          simLanded = simLanded
+            .map((piece) => {
+              const surviving = piece.cells.filter((c) => !filledRows.includes(c.y));
+              const dropped = surviving.map((c) => ({
+                x: c.x,
+                y: c.y + filledRows.filter((ry) => ry > c.y).length
+              }));
+              return {
+                ...piece,
+                cells: dropped,
+                isDestroyed: dropped.length === 0
+              };
+            })
+            .filter((p) => p.cells.length > 0);
+
+          setClearedProjectIds([...simUnlocked]);
+        } else {
+          sfx.playDrop();
+        }
+
+        setLandedPieces([...simLanded]);
+
+        if (idx === projectsList.length - 1) {
+          // Ensure every project is unlocked at completion of optimal run
+          setClearedProjectIds(projectsList.map((p) => p.id));
+          setIsGameOver(true);
+          setIsAutoCompleting(false);
+          setSimultaneousUnlockBanner('★ AUTO-COMPLETE: ALL 7 PROJECTS OPTIMALLY UNLOCKED! ★');
+          window.setTimeout(() => setSimultaneousUnlockBanner(null), 3500);
+        }
+      }, idx * 420 + 220);
+      autoCompleteTimersRef.current.push(t2);
+    });
+  };
+
+  // Active falling piece cells
+  const activeCells: GridCell[] =
+    currentProject && !isGameOver
+      ? pieceShape.map((c) => ({ x: pieceX + c.x, y: pieceY + c.y }))
+      : [];
+
+  // Build 6x8 matrix
   const gridMatrix: {
     project: ProjectItem | null;
     isLanded: boolean;
@@ -440,7 +619,6 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
     Array.from({ length: TETRIS_COLS }, (_, x) => {
       const isClearedRow = clearingRowIndices.includes(y);
 
-      // Check if active falling piece occupies (x, y)
       const isActive = activeCells.some((c) => c.x === x && c.y === y);
       if (isActive && currentProject) {
         return {
@@ -451,7 +629,6 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
         };
       }
 
-      // Check if landed piece occupies (x, y)
       for (const landed of landedPieces) {
         if (!landed.isDestroyed && landed.cells.some((c) => c.x === x && c.y === y)) {
           return {
@@ -485,69 +662,87 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
             REAL TETRIS GRAVITY: CLEARED LINES DESTROY BLOCKS • FLOATING BLOCKS FALL TO BOTTOM & STACK
           </p>
         </div>
-
-        {/* HUD Score Panel */}
-        <div className="arcade-hud-panel">
-          <div className="hud-metric">
-            <span className="hud-label">SCORE</span>
-            <span className="hud-value hud-score">{score.toString().padStart(6, '0')}</span>
-          </div>
-          <div className="hud-metric">
-            <span className="hud-label">LINES</span>
-            <span className="hud-value hud-lines">{lines}</span>
-          </div>
-          <div className="hud-metric">
-            <span className="hud-label">UNLOCKED</span>
-            <span className="hud-value hud-unlocked">
-              {clearedProjectIds.length} / {totalProjects}
-            </span>
-          </div>
-          <div className="hud-metric">
-            <span className="hud-label">STATUS</span>
-            <span className={`hud-value ${isGameOver ? 'hud-solved' : 'hud-active'}`}>
-              {isGameOver ? '★ COMPLETED ★' : 'IN PLAY'}
-            </span>
-          </div>
-        </div>
       </div>
 
-      {/* Control Action Buttons & Multi-Unlock Notification */}
-      <div className="arcade-controls-bar">
-        <button
-          className="retro-btn btn-sm btn-primary"
-          onClick={advanceStep}
-          disabled={isGameOver}
-          title="Click or scroll wheel over game view to advance"
-        >
-          <span>▼ ADVANCE PIECE</span>
-        </button>
-        <button
-          className={`retro-btn btn-sm ${autoPlay ? 'btn-active' : ''}`}
-          onClick={() => {
-            sfx.playBeep();
-            setAutoPlay((prev) => !prev);
-          }}
-        >
-          <span>{autoPlay ? '⏸ PAUSE' : '▶ AUTO PLAY'}</span>
-        </button>
-        <button className="retro-btn btn-sm btn-outline" onClick={handleResetGame}>
-          <span>↺ RESET GAME</span>
-        </button>
-
-        {simultaneousUnlockBanner && (
+      {simultaneousUnlockBanner && (
+        <div className="arcade-controls-bar">
           <div className="simultaneous-unlock-banner">
             <span>{simultaneousUnlockBanner}</span>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* 2-Column Arena Grid */}
-      <div className="arcade-arena-grid">
-        {/* SCROLL ZONE 1: Left Column Game View */}
+      <div ref={arenaGridRef} className="arcade-arena-grid">
+        {/* Left Column: Game Controls, Next Piece, and Tetris Matrix */}
         <div ref={gameViewRef} className="arcade-board-column scroll-zone-game">
-          <div className="scroll-zone-badge game-zone">
-            <span>[▲▼] SCROLL ZONE 1: GAME ADVANCEMENT</span>
+          {/* Replaced Red Area: Play, Auto-Complete, Reset, and Info Controls */}
+          <div className="board-controls-toolbar">
+            <button
+              type="button"
+              className={`retro-btn btn-xs ${isPlaying ? 'btn-active' : 'btn-primary'}`}
+              onClick={handleTogglePlay}
+              disabled={isAutoCompleting}
+            >
+              <span>{isPlaying ? '[||] PAUSE' : '[▶] PLAY'}</span>
+            </button>
+
+            <button
+              type="button"
+              className="retro-btn btn-xs"
+              onClick={handleAutoComplete}
+              disabled={isAutoCompleting}
+              title="Automatically place all blocks in optimal order to unlock projects"
+            >
+              <span>[★] AUTO</span>
+            </button>
+
+            <button
+              type="button"
+              className="retro-btn btn-xs btn-outline"
+              onClick={handleResetGame}
+              title="Reset board with new randomized blocks"
+            >
+              <span>[R] RESET</span>
+            </button>
+
+            <button
+              type="button"
+              className={`retro-btn btn-xs ${showInfo ? 'btn-active' : 'btn-outline'}`}
+              onClick={() => {
+                sfx.playBeep();
+                setShowInfo((prev) => !prev);
+              }}
+              title="Controls & Game Info"
+            >
+              <span>[?] INFO</span>
+            </button>
           </div>
+
+          {/* Info Popover Box explaining controls and clicking incomplete blocks */}
+          {showInfo && (
+            <div className="board-info-callout">
+              <div className="board-info-header">
+                <span>HOW TO PLAY &amp; INSPECT</span>
+                <button
+                  type="button"
+                  className="board-info-close"
+                  onClick={() => setShowInfo(false)}
+                >
+                  [X]
+                </button>
+              </div>
+              <ul className="board-info-list">
+                <li>- <strong>[LEFT / RIGHT / DOWN ARROWS]</strong>: Move falling block left, right, or down.</li>
+                <li>- <strong>[SPACEBAR]</strong>: Rotate block 90 deg clockwise.</li>
+                <li>- <strong>[CLICK ANY BLOCK]</strong>: Incomplete or un-cleared blocks on the board can be clicked directly to open project info!</li>
+                <li>- <strong>[AUTO]</strong>: Places all blocks optimally to unlock everything.</li>
+              </ul>
+            </div>
+          )}
+
+          {/* NEXT PIECE PREVIEW BOX (Moved above board so no scrolling needed) */}
+          <NextPieceBox nextProject={nextProject} />
 
           <div className="tetris-board-frame">
             <div className="board-top-marquee">
@@ -569,26 +764,22 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
                 {gridMatrix.map((row, y) => (
                   <div key={y} className="grid-matrix-row">
                     {row.map((cell, x) => {
-                      const canClick = cell.project && cell.isLanded;
-
                       return (
                         <div
                           key={x}
-                          className={`grid-cell-slot ${cell.project ? 'has-piece' : ''} ${
-                            cell.isLanded ? 'cell-landed is-clickable' : ''
+                          className={`grid-cell-slot ${cell.project ? 'has-piece is-clickable' : ''} ${
+                            cell.isLanded ? 'cell-landed' : ''
                           } ${cell.isFalling ? 'cell-falling' : ''} ${
                             cell.isClearedRow ? 'row-clearing-flash' : ''
                           }`}
                           onClick={() => {
-                            if (canClick && cell.project) {
+                            if (cell.project) {
                               setSelectedProject(cell.project);
                             }
                           }}
                           title={
-                            canClick
-                              ? `${cell.project?.title} (Click to inspect details)`
-                              : cell.isFalling
-                              ? 'Moving... (Clickable when stopped)'
+                            cell.project
+                              ? `${cell.project.title} (Click block to open project info)`
                               : undefined
                           }
                         >
@@ -596,8 +787,8 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
                             <TetrisBlock
                               color={cell.project.color}
                               size="100%"
-                              isGhost={cell.isFalling}
-                              label={cell.isLanded ? cell.project.title.slice(0, 3) : ''}
+                              isGhost={cell.isFalling && !isPlaying}
+                              label={cell.project.title.slice(0, 3)}
                             />
                           ) : (
                             <div className="empty-cell-dot" />
@@ -611,18 +802,15 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
             </div>
 
             <div className="board-sub-note">
-              <span>★ DESTROYED ROWS TRIGGER GRAVITY DROP TO BOTTOM ★</span>
+              <span>★ CLICK ANY BLOCK ON BOARD TO INSPECT PROJECT ★</span>
             </div>
           </div>
-
-          {/* NEXT PIECE PREVIEW BOX */}
-          <NextPieceBox nextProject={nextProject} />
         </div>
 
-        {/* SCROLL ZONE 2: Right Column (Projects List with independent scroll) */}
+        {/* Right Column (Projects List with independent scroll) */}
         <div className="arcade-queue-sidebar scroll-zone-projects">
           <div className="scroll-zone-badge projects-zone">
-            <span>[≡] SCROLL ZONE 2: PROJECT DIRECTORY</span>
+            <span>PLAY TETRIS TO UNLOCK PROJECT INFO</span>
           </div>
 
           <div className="queue-header">
@@ -671,7 +859,7 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
                       ) : isLandedOnBoard ? (
                         <span className="badge-board">ON BOARD (CLICK BLOCK)</span>
                       ) : isCurrentlyFalling ? (
-                        <span className="badge-falling">FALLING...</span>
+                        <span className="badge-falling">{isPlaying ? 'FALLING...' : 'READY (CLICK BLOCK)'}</span>
                       ) : (
                         <span className="badge-locked">[LOCKED] IN QUEUE</span>
                       )}
@@ -680,7 +868,6 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
 
                   {/* Div Body: Description and Details */}
                   {isCleared ? (
-                    // Unlocked normal div with full clickable section
                     <div className="pnd-unlocked-body">
                       <p className="pnd-tagline">{project.tagline}</p>
                       <p className="pnd-desc">{project.description}</p>
@@ -724,11 +911,10 @@ export const TetrisSection: React.FC<TetrisSectionProps> = ({ onScoreChange }) =
                       </div>
                     </div>
                   ) : (
-                    // Not cleared yet: Notice that the only link is on the block itself
                     <div className="pnd-locked-body">
                       <p className="pnd-tagline">{project.tagline}</p>
                       <div className="pnd-lock-notice">
-                        {isLandedOnBoard ? (
+                        {isLandedOnBoard || isCurrentlyFalling ? (
                           <span className="notice-board">
                             ▶ Block on matrix! Click directly on block to inspect.
                           </span>
