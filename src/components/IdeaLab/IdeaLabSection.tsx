@@ -68,7 +68,6 @@ export const IdeaLabSection: React.FC<IdeaLabSectionProps> = ({ onOpenDocs }) =>
     <section className="idea-lab-section" id="idea-lab">
       <div className="arcade-cabinet-header">
         <div className="arcade-title-box">
-          <span className="arcade-sub">STAGE 02 // RESEARCH & EXPERIMENTS</span>
           <h2 className="arcade-main-title">
             <span className="title-lab">IDEA</span> LAB
           </h2>

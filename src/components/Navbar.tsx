@@ -34,7 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="navbar-name-group">
           <h1 className="arcade-large-name">CLANCY DESILVA</h1>
           <p className="arcade-subtitle">
-            SOFTWARE ENGINEER // RETRO ARCADE PORTFOLIO
+            SOFTWARE ENGINEER
           </p>
         </div>
 

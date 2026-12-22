@@ -219,9 +219,26 @@ export const TetrisSection: React.FC = () => {
     return () => clearAutoTimers();
   }, [clearAutoTimers]);
 
+  // Gravity & Lock Delay refs (standard Tetris Guideline: ~500ms lock delay on ground contact,
+  // resets when moving/rotating up to 15 times so pieces can tuck/spin into tight gaps,
+  // and gravity timer never resets mid-air when rotating)
+  const lockTimerRef = useRef<number | null>(null);
+  const lockResetCountRef = useRef<number>(0);
+  const MAX_LOCK_RESETS = 15;
+  const LOCK_DELAY_MS = 500;
+
+  const clearLockTimer = useCallback(() => {
+    if (lockTimerRef.current !== null) {
+      window.clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+  }, []);
+
   // Spawn helper for index
   const spawnPieceForIndex = useCallback(
     (nextIdx: number, projectsList: ProjectItem[]) => {
+      clearLockTimer();
+      lockResetCountRef.current = 0;
       if (nextIdx >= projectsList.length) {
         setIsGameOver(true);
         setIsPlaying(false);
@@ -236,7 +253,7 @@ export const TetrisSection: React.FC = () => {
       setPieceX(sx);
       setPieceY(0);
     },
-    []
+    [clearLockTimer]
   );
 
   // Lock the active piece at (lockX, lockY) with lockShape, check line clears & gravity
@@ -337,68 +354,167 @@ export const TetrisSection: React.FC = () => {
     ]
   );
 
-  // Move piece down 1 cell (or lock if it hits floor/stack)
-  const stepDown = useCallback(() => {
-    if (!currentProject || isGameOver || clearingRowIndices.length > 0) return;
-
-    if (isValidPosition(landedPieces, pieceShape, pieceX, pieceY + 1)) {
-      setPieceY((prev) => prev + 1);
-    } else {
-      lockPieceAt(pieceX, pieceY, pieceShape);
-    }
-  }, [
+  // Latest state ref so fixed gravity interval and lock delay timer always read fresh state
+  // without restarting the gravity interval on every move or rotation!
+  const stateRef = useRef({
     currentProject,
     isGameOver,
-    clearingRowIndices.length,
+    isPlaying,
+    isAutoCompleting,
+    clearingRowIndices,
     landedPieces,
     pieceShape,
     pieceX,
     pieceY,
     lockPieceAt
-  ]);
+  });
+  useEffect(() => {
+    stateRef.current = {
+      currentProject,
+      isGameOver,
+      isPlaying,
+      isAutoCompleting,
+      clearingRowIndices,
+      landedPieces,
+      pieceShape,
+      pieceX,
+      pieceY,
+      lockPieceAt
+    };
+  });
+
+  // Schedule or refresh the 500ms lock delay when a piece is resting on a surface
+  const scheduleOrResetLockDelay = useCallback(
+    (nextX: number, nextY: number, nextShape: GridCell[], isPlayerAction: boolean) => {
+      const { landedPieces: landed } = stateRef.current;
+      const canFallFurther = isValidPosition(landed, nextShape, nextX, nextY + 1);
+
+      if (canFallFurther) {
+        // Piece is airborne again (e.g. rotated or slid over an empty gap) -> cancel lock timer!
+        clearLockTimer();
+        return;
+      }
+
+      // Piece is resting on floor or stack
+      if (isPlayerAction && lockTimerRef.current !== null) {
+        if (lockResetCountRef.current < MAX_LOCK_RESETS) {
+          lockResetCountRef.current += 1;
+          clearLockTimer();
+        } else {
+          // Max lock resets reached -> lock immediately
+          clearLockTimer();
+          stateRef.current.lockPieceAt(nextX, nextY, nextShape);
+          return;
+        }
+      }
+
+      if (lockTimerRef.current === null) {
+        lockTimerRef.current = window.setTimeout(() => {
+          lockTimerRef.current = null;
+          const st = stateRef.current;
+          if (!st.currentProject || st.isGameOver || st.clearingRowIndices.length > 0) return;
+          // Final check: if still resting on surface, lock it; otherwise let gravity continue
+          if (!isValidPosition(st.landedPieces, st.pieceShape, st.pieceX, st.pieceY + 1)) {
+            st.lockPieceAt(st.pieceX, st.pieceY, st.pieceShape);
+          }
+        }, LOCK_DELAY_MS);
+      }
+    },
+    [clearLockTimer]
+  );
+
+  // Move piece down 1 cell (gravity tick or soft drop)
+  const stepDown = useCallback(
+    (isSoftDrop = false) => {
+      const st = stateRef.current;
+      if (!st.currentProject || st.isGameOver || st.clearingRowIndices.length > 0) return;
+
+      if (isValidPosition(st.landedPieces, st.pieceShape, st.pieceX, st.pieceY + 1)) {
+        const nextY = st.pieceY + 1;
+        setPieceY(nextY);
+        scheduleOrResetLockDelay(st.pieceX, nextY, st.pieceShape, false);
+      } else if (isSoftDrop) {
+        // Pressing Down Arrow while already touching the stack locks immediately
+        clearLockTimer();
+        st.lockPieceAt(st.pieceX, st.pieceY, st.pieceShape);
+      } else {
+        // Gravity tick hit stack -> start 500ms lock delay so player can still slide/rotate!
+        scheduleOrResetLockDelay(st.pieceX, st.pieceY, st.pieceShape, false);
+      }
+    },
+    [clearLockTimer, scheduleOrResetLockDelay]
+  );
 
   // Move piece left or right
   const moveHorizontal = useCallback(
     (deltaX: number) => {
-      if (!currentProject || isGameOver || clearingRowIndices.length > 0) return;
-      const nextX = pieceX + deltaX;
-      if (isValidPosition(landedPieces, pieceShape, nextX, pieceY)) {
+      const st = stateRef.current;
+      if (!st.currentProject || st.isGameOver || st.clearingRowIndices.length > 0) return;
+      const nextX = st.pieceX + deltaX;
+      if (isValidPosition(st.landedPieces, st.pieceShape, nextX, st.pieceY)) {
         sfx.playBeep();
         setPieceX(nextX);
+        scheduleOrResetLockDelay(nextX, st.pieceY, st.pieceShape, true);
       }
     },
-    [currentProject, isGameOver, clearingRowIndices.length, pieceX, pieceY, landedPieces, pieceShape]
+    [scheduleOrResetLockDelay]
   );
 
-  // Rotate piece 90 degrees clockwise (Spacebar or ArrowUp) with wall-kick fallback
+  // Rotate piece 90 degrees clockwise (SRS-style 2D wall-kick & floor-kick table)
+  // Tests 2D (dx, dy) kick offsets so rotating near blocks, walls, or the floor
+  // smoothly kicks/tucks into place without resetting the gravity timer!
   const rotateClockwise = useCallback(() => {
-    if (!currentProject || isGameOver || clearingRowIndices.length > 0) return;
-    const rotated = rotateShapeCW(pieceShape);
+    const st = stateRef.current;
+    if (!st.currentProject || st.isGameOver || st.clearingRowIndices.length > 0) return;
+    const rotated = rotateShapeCW(st.pieceShape);
 
-    // Try current X, then wall-kick offsets (-1, +1, -2, +2)
-    const kicks = [0, -1, 1, -2, 2];
-    for (const kickX of kicks) {
-      if (isValidPosition(landedPieces, rotated, pieceX + kickX, pieceY)) {
+    // 2D SRS-inspired kick table: (dx, dy)
+    // Includes horizontal kicks, floor kicks (dy: -1, -2), and tuck kicks (dy: +1)
+    const kickOffsets: [number, number][] = [
+      [0, 0],
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [-1, -1],
+      [1, -1],
+      [0, 1],
+      [-1, 1],
+      [1, 1],
+      [-2, 0],
+      [2, 0],
+      [0, -2]
+    ];
+
+    for (const [dx, dy] of kickOffsets) {
+      const testX = st.pieceX + dx;
+      const testY = st.pieceY + dy;
+      if (isValidPosition(st.landedPieces, rotated, testX, testY)) {
         sfx.playRotate();
         setPieceShape(rotated);
-        setPieceX(pieceX + kickX);
+        setPieceX(testX);
+        setPieceY(testY);
+        scheduleOrResetLockDelay(testX, testY, rotated, true);
         return;
       }
     }
-  }, [currentProject, isGameOver, clearingRowIndices.length, pieceShape, landedPieces, pieceX, pieceY]);
+  }, [scheduleOrResetLockDelay]);
 
-  // Gravity interval when PLAY is active
+  // Fixed Gravity interval when PLAY is active:
+  // Depends ONLY on play state (not pieceShape/pieceX/pieceY), so rotating or moving
+  // never resets the gravity clock—blocks keep falling smoothly while rotating!
   useEffect(() => {
-    if (!isPlaying || isGameOver || isAutoCompleting || clearingRowIndices.length > 0) return;
+    if (!isPlaying || isGameOver || isAutoCompleting || clearingRowIndices.length > 0) {
+      clearLockTimer();
+      return;
+    }
     const timer = window.setInterval(() => {
-      stepDown();
+      stepDown(false);
     }, 550);
     return () => window.clearInterval(timer);
-  }, [isPlaying, isGameOver, isAutoCompleting, clearingRowIndices.length, stepDown]);
+  }, [isPlaying, isGameOver, isAutoCompleting, clearingRowIndices.length, stepDown, clearLockTimer]);
 
   // Keyboard listener when PLAY is active:
-  // ArrowLeft / ArrowRight / ArrowDown to move block, Space (and ArrowUp) to rotate 90° CW
-  // Prevents page scrolling!
+  // ArrowLeft / ArrowRight / ArrowDown to move block, ArrowUp to rotate 90° CW, Space to pause (and unlock scrolling)
   useEffect(() => {
     if (!isPlaying || isGameOver || isAutoCompleting) return;
 
@@ -414,10 +530,14 @@ export const TetrisSection: React.FC = () => {
         moveHorizontal(1);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        stepDown();
-      } else if (e.key === ' ' || e.code === 'Space' || e.key === 'ArrowUp') {
+        stepDown(true);
+      } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         rotateClockwise();
+      } else if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        sfx.playBeep();
+        setIsPlaying(false);
       }
     };
 
@@ -425,34 +545,74 @@ export const TetrisSection: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isPlaying, isGameOver, isAutoCompleting, moveHorizontal, stepDown, rotateClockwise]);
 
-  // Lock the viewport to the 2-column game arena while actively playing or auto-completing
-  const isScreenLocked = (isPlaying || isAutoCompleting) && !isGameOver;
+  // Close Info modal on Escape key
   useEffect(() => {
-    if (!isScreenLocked) {
-      document.body.style.overflow = '';
-      return;
-    }
+    if (!showInfo) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        sfx.playBeep();
+        setShowInfo(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [showInfo]);
 
+  // Lock the viewport to the 2-column game arena while actively playing or auto-completing
+  // Uses wheel/touchmove interception instead of body overflow:hidden so smooth auto-scroll isn't cancelled
+  const isScreenLocked = (isPlaying || isAutoCompleting) && !isGameOver;
+
+  const snapToArena = useCallback(() => {
     const arenaEl = arenaGridRef.current;
     if (arenaEl) {
       const rect = arenaEl.getBoundingClientRect();
       const targetTop = Math.max(0, window.scrollY + rect.top - 16);
       window.scrollTo({ top: targetTop, behavior: 'smooth' });
     }
+  }, []);
 
-    const lockTimer = window.setTimeout(() => {
-      document.body.style.overflow = 'hidden';
-    }, 280);
+  useEffect(() => {
+    if (!isScreenLocked) return;
+
+    snapToArena();
+
+    // Prevent mouse wheel or trackpad from scrolling the main page while playing,
+    // while still allowing independent scrolling inside .project-queue-list
+    const handleWheel = (e: WheelEvent) => {
+      const target = e.target as HTMLElement | null;
+      const scrollableList = target?.closest('.project-queue-list') as HTMLElement | null;
+      if (scrollableList) {
+        const atTop = scrollableList.scrollTop <= 0 && e.deltaY < 0;
+        const atBottom =
+          scrollableList.scrollTop + scrollableList.clientHeight >=
+          scrollableList.scrollHeight - 1 && e.deltaY > 0;
+        if (!atTop && !atBottom) {
+          return; // allow normal scroll inside the right-hand projects list
+        }
+      }
+      e.preventDefault();
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.project-queue-list')) return;
+      e.preventDefault();
+    };
+
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
 
     return () => {
-      window.clearTimeout(lockTimer);
-      document.body.style.overflow = '';
+      window.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('touchmove', handleTouchMove);
     };
-  }, [isScreenLocked]);
+  }, [isScreenLocked, snapToArena]);
 
   // Reset game with a fresh randomized fitting pattern
   const handleResetGame = useCallback(() => {
     clearAutoTimers();
+    clearLockTimer();
+    lockResetCountRef.current = 0;
     sfx.playBeep();
     const fresh = generateRandomizedGame();
     const firstType = fresh.projects[0]?.type || 'O';
@@ -470,7 +630,7 @@ export const TetrisSection: React.FC = () => {
     setIsPlaying(false);
     setIsAutoCompleting(false);
     setSimultaneousUnlockBanner(null);
-  }, [clearAutoTimers]);
+  }, [clearAutoTimers, clearLockTimer]);
 
   // Toggle Play / Pause
   const handleTogglePlay = () => {
@@ -479,8 +639,11 @@ export const TetrisSection: React.FC = () => {
     if (isGameOver) {
       handleResetGame();
       setIsPlaying(true);
+      snapToArena();
     } else {
-      setIsPlaying((prev) => !prev);
+      const nextPlaying = !isPlaying;
+      setIsPlaying(nextPlaying);
+      if (nextPlaying) snapToArena();
     }
   };
 
@@ -490,6 +653,7 @@ export const TetrisSection: React.FC = () => {
     sfx.playCoin();
     setIsPlaying(false);
     setIsAutoCompleting(true);
+    snapToArena();
 
     // Optimal fitting sequence using T, L, J, I, O with rotations
     const optimalMoves: DropMove[] = [
@@ -654,7 +818,6 @@ export const TetrisSection: React.FC = () => {
       {/* Top Arcade HUD Header */}
       <div className="arcade-cabinet-header">
         <div className="arcade-title-box">
-          <span className="arcade-sub">STAGE 01 // INTERACTIVE TETRIS MATRIX</span>
           <h2 className="arcade-main-title">
             <span className="title-tetris">TETRIS</span> REPOSITORY ENGINE
           </h2>
@@ -711,7 +874,7 @@ export const TetrisSection: React.FC = () => {
               className={`retro-btn btn-xs ${showInfo ? 'btn-active' : 'btn-outline'}`}
               onClick={() => {
                 sfx.playBeep();
-                setShowInfo((prev) => !prev);
+                setShowInfo(true);
               }}
               title="Controls & Game Info"
             >
@@ -719,34 +882,12 @@ export const TetrisSection: React.FC = () => {
             </button>
           </div>
 
-          {/* Info Popover Box explaining controls and clicking incomplete blocks */}
-          {showInfo && (
-            <div className="board-info-callout">
-              <div className="board-info-header">
-                <span>HOW TO PLAY &amp; INSPECT</span>
-                <button
-                  type="button"
-                  className="board-info-close"
-                  onClick={() => setShowInfo(false)}
-                >
-                  [X]
-                </button>
-              </div>
-              <ul className="board-info-list">
-                <li>- <strong>[LEFT / RIGHT / DOWN ARROWS]</strong>: Move falling block left, right, or down.</li>
-                <li>- <strong>[SPACEBAR]</strong>: Rotate block 90 deg clockwise.</li>
-                <li>- <strong>[CLICK ANY BLOCK]</strong>: Incomplete or un-cleared blocks on the board can be clicked directly to open project info!</li>
-                <li>- <strong>[AUTO]</strong>: Places all blocks optimally to unlock everything.</li>
-              </ul>
-            </div>
-          )}
-
           {/* NEXT PIECE PREVIEW BOX (Moved above board so no scrolling needed) */}
           <NextPieceBox nextProject={nextProject} />
 
           <div className="tetris-board-frame">
             <div className="board-top-marquee">
-              <span>● 6-COLUMN PURE SQUARE MATRIX // GRAVITY ACTIVE ●</span>
+              <span>● 6-COLUMN PURE SQUARE MATRIX ●</span>
             </div>
 
             <div className="tetris-grid-container">
@@ -767,11 +908,9 @@ export const TetrisSection: React.FC = () => {
                       return (
                         <div
                           key={x}
-                          className={`grid-cell-slot ${cell.project ? 'has-piece is-clickable' : ''} ${
-                            cell.isLanded ? 'cell-landed' : ''
-                          } ${cell.isFalling ? 'cell-falling' : ''} ${
-                            cell.isClearedRow ? 'row-clearing-flash' : ''
-                          }`}
+                          className={`grid-cell-slot ${cell.project ? 'has-piece is-clickable' : ''} ${cell.isLanded ? 'cell-landed' : ''
+                            } ${cell.isFalling ? 'cell-falling' : ''} ${cell.isClearedRow ? 'row-clearing-flash' : ''
+                            }`}
                           onClick={() => {
                             if (cell.project) {
                               setSelectedProject(cell.project);
@@ -837,9 +976,8 @@ export const TetrisSection: React.FC = () => {
               return (
                 <div
                   key={project.id}
-                  className={`project-normal-div ${
-                    isCleared ? 'is-unlocked-div' : 'is-pending-div'
-                  }`}
+                  className={`project-normal-div ${isCleared ? 'is-unlocked-div' : 'is-pending-div'
+                    }`}
                   style={{ borderLeftColor: project.color }}
                 >
                   {/* Div Header */}
@@ -938,6 +1076,92 @@ export const TetrisSection: React.FC = () => {
         project={selectedProject}
         onClose={() => setSelectedProject(null)}
       />
+
+      {/* Controls & Info Popup Modal (Same Window Popup Style as Project Descriptions) */}
+      {showInfo && (
+        <div
+          className="retro-modal-backdrop"
+          onClick={() => {
+            sfx.playBeep();
+            setShowInfo(false);
+          }}
+        >
+          <div
+            className="retro-modal-window"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="info-modal-title"
+          >
+            <div className="retro-modal-header" style={{ borderColor: 'var(--border-glow)' }}>
+              <div className="modal-header-left">
+                <span className="modal-status-dot" style={{ backgroundColor: 'var(--tetris-cyan)' }} />
+                <span className="modal-header-title">TETRIS_MANUAL.EXE</span>
+              </div>
+              <button
+                type="button"
+                className="retro-modal-close-btn"
+                onClick={() => {
+                  sfx.playBeep();
+                  setShowInfo(false);
+                }}
+                aria-label="Close"
+              >
+                [X]
+              </button>
+            </div>
+
+            <div className="retro-modal-body">
+              <div className="modal-title-col">
+                <h2 id="info-modal-title" className="modal-project-title" style={{ color: 'var(--text-bright)' }}>
+                  HOW TO PLAY &amp; INSPECT PROJECTS
+                </h2>
+                <p className="modal-tagline">
+                  CONTROLS &amp; SHORTCUTS
+                </p>
+              </div>
+
+              <div className="modal-divider" />
+
+              <div className="modal-description-section">
+                <h4 className="modal-subheading">KEYBOARD CONTROLS (WHILE PLAYING):</h4>
+                <ul className="board-info-list" style={{ fontSize: '10px', lineHeight: 1.8 }}>
+                  <li>- <strong>[LEFT / RIGHT / DOWN ARROWS]</strong>: Move falling block left, right, or down.</li>
+                  <li>- <strong>[UP ARROW]</strong>: Rotate falling block 90 deg clockwise.</li>
+                  <li>- <strong>[SPACEBAR]</strong>: Pause the game (and unlock page scrolling).</li>
+                </ul>
+              </div>
+
+              <div className="modal-description-section">
+                <h4 className="modal-subheading">UNLOCKING &amp; INSPECTING PROJECTS:</h4>
+                <ul className="board-info-list" style={{ fontSize: '10px', lineHeight: 1.8 }}>
+                  <li>- <strong>[CLICK ANY BLOCK ON BOARD]</strong>: Any incomplete or un-cleared block on the matrix can be clicked directly at any time to open its project info!</li>
+                  <li>- <strong>[LINE CLEARS]</strong>: Filling a 6-column row destroys those blocks, triggers gravity collapse, and permanently unlocks the full project card in the right-hand directory.</li>
+                  <li>- <strong>[[★] AUTO]</strong>: Automatically places all blocks in optimal order to unlock all projects.</li>
+                </ul>
+              </div>
+
+              <div className="modal-actions-row">
+                <button
+                  type="button"
+                  className="retro-btn btn-primary"
+                  onClick={() => {
+                    sfx.playBeep();
+                    setShowInfo(false);
+                  }}
+                >
+                  RETURN TO BOARD
+                </button>
+              </div>
+            </div>
+
+            <div className="retro-modal-footer">
+              <span>PRESS [ESC] TO CLOSE</span>
+              <span>SYSTEM MANUAL V1.0</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

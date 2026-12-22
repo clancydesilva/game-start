@@ -44,7 +44,6 @@ export function MyPortfolio() {
     <section className="docs-launch-section" id="docs-launch">
       <div className="arcade-cabinet-header">
         <div className="arcade-title-box">
-          <span className="arcade-sub">STAGE 03 // OPEN SOURCE RELEASE</span>
           <h2 className="arcade-main-title">
             <span className="title-docs">NPM</span> & PRODUCT HUNT LAUNCH
           </h2>
@@ -57,7 +56,7 @@ export function MyPortfolio() {
       {/* Product Hunt Launch Banner */}
       <div className="ph-launch-card">
         <div className="ph-left">
-          <div className="ph-cat-badge">[PH] PRODUCT HUNT // LAUNCH DAY</div>
+          <div className="ph-cat-badge">[PH] PRODUCT HUNT LAUNCH</div>
           <h3 className="ph-title">Idea Lab for Dev Portfolios</h3>
           <p className="ph-tagline">
             Turn loose unfinished ideas into interactive tumbling Tetris blocks. Collect no-login resonance votes and pre-filled GitHub collab issues.
@@ -88,7 +87,7 @@ export function MyPortfolio() {
           {/* Quick Install */}
           <div className="docs-card">
             <div className="docs-card-header">
-              <span className="docs-card-title">01 // PACKAGE INSTALLATION</span>
+              <span className="docs-card-title">01 - PACKAGE INSTALLATION</span>
               <button
                 className="btn-tiny"
                 onClick={() => handleCopy('npm', npmSnippet)}
@@ -104,7 +103,7 @@ export function MyPortfolio() {
           {/* React Usage */}
           <div className="docs-card">
             <div className="docs-card-header">
-              <span className="docs-card-title">02 // REACT COMPONENT USAGE</span>
+              <span className="docs-card-title">02 - REACT COMPONENT USAGE</span>
               <button
                 className="btn-tiny"
                 onClick={() => handleCopy('react', reactSnippet)}
@@ -120,7 +119,7 @@ export function MyPortfolio() {
           {/* Web Component Usage */}
           <div className="docs-card">
             <div className="docs-card-header">
-              <span className="docs-card-title">03 // VANILLA HTML WEB COMPONENT</span>
+              <span className="docs-card-title">03 - VANILLA HTML WEB COMPONENT</span>
               <button
                 className="btn-tiny"
                 onClick={() => handleCopy('wc', webComponentSnippet)}

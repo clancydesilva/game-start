@@ -28,7 +28,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({ idea, onClose }) => {
 ${note || 'I would love to collaborate on prototyping this idea with you!'}
 
 ---
-*Generated via Clancy DeSilva Portfolio Arcade Idea Lab*`;
+*Generated via Clancy DeSilva Idea Lab*`;
 
   const bodyParam = encodeURIComponent(bodyText);
   const githubIssueUrl = `https://github.com/${idea.githubRepo}/issues/new?title=${titleParam}&body=${bodyParam}&labels=collab-quest,idea-lab`;

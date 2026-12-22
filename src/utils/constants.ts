@@ -17,7 +17,7 @@ export const PROJECTS: ProjectItem[] = [
       { x: 1, y: 7 }, { x: 2, y: 7 }, { x: 3, y: 7 },
       { x: 2, y: 6 }
     ],
-    metrics: 'Active // Open Source',
+    metrics: 'Open Source',
     githubUrl: 'https://github.com/clancydesilva/decision-trees',
     liveUrl: 'https://decision-trees.clancydesilva.dev/',
     points: 1500
@@ -64,15 +64,15 @@ export const PROJECTS: ProjectItem[] = [
     type: 'I',
     color: 'var(--tetris-cyan)',
     accentColor: 'var(--tetris-cyan)',
-    tagline: 'Personal Retro Game Portfolio',
-    description: 'Interactive arcade developer portfolio built with React 19, TypeScript, and Vite. Features 6-column falling Tetris project pieces, Web Audio 8-bit sound synthesis, and Pac-Man page sweep transitions.',
+    tagline: 'Personal Developer Website',
+    description: 'Interactive developer website built with React 19, TypeScript, and Vite. Features 6-column falling Tetris project pieces, Web Audio 8-bit sound synthesis, and Pac-Man page sweep transitions.',
     tags: ['React 19', 'TypeScript', 'Vite', 'Web Audio API'],
     solvedCells: [
       { x: 0, y: 4 }, { x: 1, y: 4 }, { x: 2, y: 4 }, { x: 3, y: 4 }
     ],
     metrics: '60 FPS Hardware Accel',
     githubUrl: 'https://github.com/clancydesilva/game-start',
-    liveUrl: 'https://github.com/clancydesilva/game-start',
+    liveUrl: 'https://clancydesilva.dev/',
     points: 2000
   },
   {

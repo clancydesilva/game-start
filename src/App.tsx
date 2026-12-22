@@ -72,14 +72,10 @@ export default function App() {
         )}
       </main>
 
-      {/* Retro Arcade Footer */}
+      {/* Retro Footer */}
       <footer className="arcade-cabinet-footer">
-        <div className="footer-coin-slot">
-          <span className="coin-slot-graphic">[ INSERT COIN ]</span>
-          <span className="coin-slot-label">25¢ TO PLAY</span>
-        </div>
         <div className="footer-credits">
-          <span>PORTFOLIO ARCADE SYSTEM 2026 // CLANCY DESILVA</span>
+          <span>CLANCY DESILVA</span>
           <span>BUILT WITH REACT 19 + TYPESCRIPT + VITE</span>
         </div>
         <div className="footer-social-links">
